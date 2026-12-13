@@ -20,7 +20,7 @@
 .tilegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px;margin-top:22px}
 .tile{border:1px solid var(--line);background:#ffffff0b;border-radius:15px;padding:18px 12px;text-align:center;min-height:92px}.tile b{display:block;margin-top:7px}
 #toast{position:absolute;top:16%;left:50%;transform:translateX(-50%);background:#17251fe8;padding:10px 16px;border-radius:12px;display:none;font-size:14px}
-#mobileHelp{position:absolute;right:14px;top:14px;font-size:11px;color:#fff9;text-shadow:0 1px 5px #000;max-width:180px;text-align:right}
+#mobileHelp{display:none}#stickBase{position:fixed;left:0;top:0;width:112px;height:112px;margin:-56px 0 0 -56px;border:1px solid #ffffff55;border-radius:50%;background:#17251f55;backdrop-filter:blur(3px);display:none;pointer-events:none;z-index:5}#stickKnob{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:#ffffff55;border:1px solid #ffffff88}
 @media(orientation:portrait){#mobileHelp{top:auto;bottom:92px} .panel{inset:3% 3%;padding:16px}#hint{bottom:92px;font-size:12px}}
 </style>
 </head>
@@ -28,7 +28,7 @@
 <div id="game"></div>
 <div id="hud">
  <div id="brand">ERIKA'S ZOO <span style="font-weight:400;opacity:.8">· PRIMERA PRUEBA</span></div>
- <div id="mobileHelp">WASD para moverte · ratón para girar cámara<br>En móvil: toca el suelo para caminar</div>
+ <div id="stickBase"><div id="stickKnob"></div></div>
  <div id="hint"></div>
  <div id="toast"></div>
  <div id="bottom">
@@ -83,8 +83,10 @@ cylinder(16,.12,.9,.28,.3,.16,0x6e8790);cylinder(14.2,.12,.9,.28,.3,.16,0xb0a16c
 for(let i=0;i<10;i++){box(-8,.45,-2+i*1.1,.15,.9,.15,0x8b7657);box(-8,.85,-2+i*1.1,.15,.12,.15,0x8b7657);box(-8,.45,-2+i*1.1, .15,.9,.15,0x8b7657)}
 cylinder(-6,.18,4,1.8,1.8,.35,0x9aaba6);cylinder(-6,.65,4,.65,.8,.6,0x8daaa4);cylinder(-6,1.1,4,.2,.3,.35,0x9aaba6);
 const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key==='Escape')closePanels()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
-let yaw=0,moveTarget=null,dragging=false,lastX=0;renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button===2){dragging=true;lastX=e.clientX}else if(e.pointerType!=='mouse'){lastX=e.clientX;dragging=true}});addEventListener('pointerup',()=>dragging=false);addEventListener('pointermove',e=>{if(dragging){yaw-=(e.clientX-lastX)*.006;lastX=e.clientX}});renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
-const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();renderer.domElement.addEventListener('click',e=>{if(e.pointerType==='mouse'||e.detail>0){const r=renderer.domElement.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(ndc,camera);const hit=ray.intersectObject(ground);if(hit.length)moveTarget=hit[0].point.clone()}});
+let yaw=0,dragging=false,lastX=0,touchMove={x:0,y:0},activePointer=null,stickOrigin={x:0,y:0};const stickBase=document.querySelector('#stickBase'),stickKnob=document.querySelector('#stickKnob');
+renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){activePointer=e.pointerId;renderer.domElement.setPointerCapture(e.pointerId);if(e.clientX<innerWidth*.52){stickOrigin={x:e.clientX,y:e.clientY};stickBase.style.left=e.clientX+'px';stickBase.style.top=e.clientY+'px';stickBase.style.display='block';touchMove={x:0,y:0}}else{dragging=true;lastX=e.clientX}}else if(e.pointerType==='mouse'&&e.button===2){dragging=true;lastX=e.clientX}});
+renderer.domElement.addEventListener('pointermove',e=>{if(e.pointerType==='touch'&&e.pointerId===activePointer){if(stickBase.style.display==='block'&&stickOrigin.x<innerWidth*.52){const dx=e.clientX-stickOrigin.x,dy=e.clientY-stickOrigin.y,len=Math.max(1,Math.hypot(dx,dy)),scale=Math.min(1,48/len);touchMove={x:dx/48*scale,y:dy/48*scale};stickKnob.style.transform='translate('+touchMove.x*28+'px,'+touchMove.y*28+'px)'}else if(dragging){yaw-=(e.clientX-lastX)*.006;lastX=e.clientX}}else if(dragging&&e.pointerType==='mouse'){yaw-=(e.clientX-lastX)*.006;lastX=e.clientX}});
+function stopPointer(e){if(e.pointerId===activePointer){activePointer=null;touchMove={x:0,y:0};stickBase.style.display='none';stickKnob.style.transform='';}dragging=false}renderer.domElement.addEventListener('pointerup',stopPointer);renderer.domElement.addEventListener('pointercancel',stopPointer);renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
 let current='';const hint=document.querySelector('#hint');
 function showHint(type,label){if(current===type)return;current=type;hint.style.display='block';hint.innerHTML=type==='dog'?label+' <button id="petAction">Acariciar</button> <button id="treatAction">Dar gominola</button>':label+' <button id="doAction">Sentarse</button>';if(type==='dog'){document.querySelector('#petAction').onclick=()=>{toast('Erika se agacha y acaricia a Oker. 🐾');dog.rotation.y+=.12};document.querySelector('#treatAction').onclick=()=>toast('Erika le ofrece a Oker una gominola de mora. 🫐')}else{document.querySelector('#doAction').onclick=()=>{closePanels();document.querySelector('#computerPanel').classList.add('open')}}}
 function hideHint(){current='';hint.style.display='none'}
@@ -96,9 +98,9 @@ document.querySelectorAll('[data-close]').forEach(b=>b.onclick=closePanels);
 const clock=new THREE.Clock();
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
 const forward=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));const right=new THREE.Vector3(forward.z,0,-forward.x);const dir=new THREE.Vector3();
-if(keys.w||keys.arrowup)dir.add(forward.clone().negate());if(keys.s||keys.arrowdown)dir.add(forward);if(keys.a||keys.arrowleft)dir.add(right.clone().negate());if(keys.d||keys.arrowright)dir.add(right);
+if(keys.w||keys.arrowup)dir.add(forward.clone().negate());if(keys.s||keys.arrowdown)dir.add(forward);if(keys.a||keys.arrowleft)dir.add(right.clone().negate());if(keys.d||keys.arrowright)dir.add(right);if(Math.abs(touchMove.y)>.08)dir.addScaledVector(forward,-touchMove.y);if(Math.abs(touchMove.x)>.08)dir.addScaledVector(right,touchMove.x);
 if(dir.lengthSq()){dir.normalize();player.position.addScaledVector(dir,dt*4);player.rotation.y=Math.atan2(dir.x,dir.z)}
-if(moveTarget){const d=moveTarget.clone().sub(player.position);d.y=0;if(d.length()<.35)moveTarget=null;else{d.normalize();player.position.addScaledVector(d,dt*3.5);player.rotation.y=Math.atan2(d.x,d.z)}}
+
 const target=new THREE.Vector3(player.position.x+Math.sin(yaw)*-7,4.3,player.position.z+Math.cos(yaw)*-7);camera.position.lerp(target,.09);camera.lookAt(player.position.x,1.2,player.position.z);
 const dogDist=player.position.distanceTo(dog.position),chairDist=player.position.distanceTo(new THREE.Vector3(12,0,-.2));
 if(dogDist<2.1)showHint('dog','🐶 Oker está aquí · Acariciar / dar gominola');else if(chairDist<2.4)showHint('chair','💻 Sentarse y usar el ordenador');else hideHint();
